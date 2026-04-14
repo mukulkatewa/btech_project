@@ -1,0 +1,12 @@
+{
+  "test_accuracy": 0.9916666666666667,
+  "best_val_accuracy": 0.9916666666666667,
+  "epochs": 25,
+  "classes": [
+    "normal",
+    "intrusion",
+    "bending",
+    "attenuation",
+    "splice_loss"
+  ]
+}

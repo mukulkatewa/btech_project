@@ -1,0 +1,39 @@
+=== Random Forest  (acc=0.9100) ===
+              precision    recall  f1-score   support
+
+      normal      0.992     0.983     0.987       120
+   intrusion      1.000     1.000     1.000       120
+     bending      0.984     1.000     0.992       120
+ attenuation      0.800     0.767     0.783       120
+ splice_loss      0.774     0.800     0.787       120
+
+    accuracy                          0.910       600
+   macro avg      0.910     0.910     0.910       600
+weighted avg      0.910     0.910     0.910       600
+
+=== CNN-only  (acc=0.9850) ===
+              precision    recall  f1-score   support
+
+      normal      0.984     1.000     0.992       120
+   intrusion      1.000     1.000     1.000       120
+     bending      0.992     0.992     0.992       120
+ attenuation      0.991     0.958     0.975       120
+ splice_loss      0.959     0.975     0.967       120
+
+    accuracy                          0.985       600
+   macro avg      0.985     0.985     0.985       600
+weighted avg      0.985     0.985     0.985       600
+
+=== CNN-LSTM  (acc=0.9883) ===
+              precision    recall  f1-score   support
+
+      normal      0.992     0.975     0.983       120
+   intrusion      0.992     1.000     0.996       120
+     bending      0.975     0.992     0.983       120
+ attenuation      0.984     1.000     0.992       120
+ splice_loss      1.000     0.975     0.987       120
+
+    accuracy                          0.988       600
+   macro avg      0.988     0.988     0.988       600
+weighted avg      0.988     0.988     0.988       600
+
