@@ -18,9 +18,67 @@ detects and classifies fiber events in real time.
 synthetic DAS/SOP/POWER  →  standardize  →  CNN (Conv1d×2)  →  LSTM  →  softmax(5)
 ```
 
-## Run
+## Setup on another computer
+
+Use these steps on any machine where the project is not set up yet (new laptop, lab PC, teammate’s system, etc.). All Python packages go into a virtual environment so nothing conflicts with your global Python.
+
+**Prerequisites**
+
+- **Python** 3.9 or newer (3.10+ recommended). Check: `python3 --version` (on some systems the command is `python --version`).
+- **Git** only if you clone the repo; if you copy a ZIP folder, skip clone and open a terminal inside the `models` directory.
+
+**1. Get the code**
+
+- Clone: `git clone <repository-url>` then `cd btp_project/models` (adjust the path if your parent folder name differs).
+- Or copy/unzip the project and `cd` into the `models` folder that contains `train.py` and `generate_data.py`.
+
+**2. Create and activate a virtual environment**
+
 ```bash
-source venv/bin/activate        # created during setup
+python3 -m venv venv
+```
+
+Activate it:
+
+- **Linux / macOS:** `source venv/bin/activate`
+- **Windows (Command Prompt):** `venv\Scripts\activate.bat`
+- **Windows (PowerShell):** `venv\Scripts\Activate.ps1`  
+  If PowerShell blocks scripts, run once as Administrator: `Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser`
+
+Your shell prompt should show `(venv)` when it is active. Deactivate later with `deactivate`.
+
+**3. Install Python dependencies**
+
+```bash
+pip install --upgrade pip
+pip install torch numpy matplotlib seaborn scikit-learn
+```
+
+If installing `torch` fails or you want the official CPU/GPU wheel for your OS, use the selector at [https://pytorch.org/get-started/locally/](https://pytorch.org/get-started/locally/), then install the rest: `pip install numpy matplotlib seaborn scikit-learn`. Training uses **CUDA automatically** when PyTorch is built with GPU support and drivers are installed; otherwise it runs on **CPU** (slower but sufficient for this small synthetic project).
+
+**4. Generate data and train (full program)**
+
+From the `models` directory, with the virtual environment **activated**:
+
+```bash
+python generate_data.py    # creates data/ (X.npy, y.npy, meta.npz)
+python train.py            # trains CNN-LSTM, writes figures + results/cnn_lstm.pt
+```
+
+**5. Optional scripts** (require `data/` and `results/cnn_lstm.pt` from step 4)
+
+```bash
+python predict.py          # classify samples; optional: python predict.py --file your.npy
+python live_demo.py        # streaming-style demo (default ~30 windows)
+python baselines.py        # RF / 1D-CNN / CNN-LSTM comparison for the paper
+```
+
+The `data/` folder and `results/*.pt` weights are reproducible from the commands above; they are typically not committed to git, so a fresh clone must run steps 4 (and 5 if needed).
+
+## Run (quick reference, after setup)
+
+```bash
+source venv/bin/activate        # Linux/macOS — see “Setup on another computer” for Windows
 python generate_data.py         # writes data/X.npy, data/y.npy  (3000 × 256 × 3)
 python train.py                 # trains, writes results/*
 ```
