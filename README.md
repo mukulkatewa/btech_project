@@ -46,7 +46,7 @@ Activate it:
   If PowerShell blocks scripts, run once as Administrator: `Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser`
 
 Your shell prompt should show `(venv)` when it is active. Deactivate later with `deactivate`.
-
+odec
 **3. Install Python dependencies**
 
 ```bash
@@ -95,6 +95,31 @@ python train.py                 # trains, writes results/*
 - `generate_data.py` — synthetic multi-modal fiber dataset (physics-inspired)
 - `model.py`         — CNN-LSTM architecture (PyTorch)
 - `train.py`         — training loop, evaluation, figures
+- `build_frontend_data.py` — exports representative traces and fault diagnostics for the frontend
+- `frontend/`        — simple static OTDR-style dashboard
+
+## Frontend dashboard
+
+The project also includes a simple frontend that shows:
+
+- an OTDR-style optical power trace
+- the likely fault location on the fiber
+- a plain-language explanation of the fault
+- quick DAS / SOP / Power summaries
+
+Generate the dashboard data:
+
+```bash
+venv/bin/python build_frontend_data.py
+```
+
+Open the frontend:
+
+```bash
+python3 -m http.server 8000
+```
+
+Then open `http://localhost:8000/frontend/` in a browser.
 
 ## Mapping to OTDR functionality
 | OTDR feature        | Replacement in this system                      |

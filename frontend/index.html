@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fiber Fault Dashboard</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="page-shell">
+    <header class="hero">
+      <div>
+        <p class="eyebrow">Fiber Health Dashboard</p>
+        <h1>Simple OTDR-style view of fiber faults</h1>
+        <p class="hero-copy">
+          Select a case to see the trace, the likely fault location, and a plain-language explanation of what the model is seeing.
+        </p>
+      </div>
+      <div class="hero-stats" id="hero-stats"></div>
+    </header>
+
+    <main class="dashboard">
+      <section class="panel case-panel">
+        <div class="panel-heading">
+          <div>
+            <p class="section-label">Choose a case</p>
+            <h2>Trace library</h2>
+          </div>
+          <p class="panel-note">One representative example for each event class</p>
+        </div>
+        <div class="case-grid" id="case-grid"></div>
+      </section>
+
+      <section class="panel graph-panel">
+        <div class="panel-heading graph-heading">
+          <div>
+            <p class="section-label">Main graph</p>
+            <h2 id="graph-title">OTDR-style optical power trace</h2>
+          </div>
+          <div class="legend">
+            <span><i class="legend-line"></i> Relative optical power (dB)</span>
+            <span><i class="legend-marker"></i> Suspected fault point</span>
+          </div>
+        </div>
+        <div class="graph-wrapper">
+          <canvas id="trace-canvas" width="960" height="420" aria-label="OTDR style fiber trace"></canvas>
+        </div>
+        <div class="graph-footer" id="graph-footer"></div>
+      </section>
+
+      <section class="panel insight-panel">
+        <div class="panel-heading">
+          <div>
+            <p class="section-label">Fault explanation</p>
+            <h2 id="insight-title">Current event</h2>
+          </div>
+        </div>
+        <div class="insight-grid">
+          <article class="summary-card emphasis">
+            <p class="small-label">Prediction</p>
+            <h3 id="prediction-label"></h3>
+            <p class="big-number" id="confidence-value"></p>
+            <p id="confidence-caption"></p>
+          </article>
+          <article class="summary-card">
+            <p class="small-label">Fault location</p>
+            <h3 id="fault-location"></h3>
+            <p id="fault-span"></p>
+          </article>
+          <article class="summary-card">
+            <p class="small-label">Recommended action</p>
+            <h3 id="action-title">Next step</h3>
+            <p id="action-copy"></p>
+          </article>
+        </div>
+        <div class="explanation-box">
+          <p id="plain-language"></p>
+          <p id="fault-summary"></p>
+          <ul id="evidence-list"></ul>
+        </div>
+      </section>
+
+      <section class="panel channel-panel">
+        <div class="panel-heading">
+          <div>
+            <p class="section-label">Channel view</p>
+            <h2>Sensor details</h2>
+          </div>
+          <p class="panel-note">Quick numbers anyone can read</p>
+        </div>
+        <div class="channel-grid" id="channel-grid"></div>
+        <div class="mini-chart-grid">
+          <div class="mini-chart-card">
+            <p class="small-label">DAS vibration</p>
+            <canvas id="das-canvas" width="280" height="120"></canvas>
+          </div>
+          <div class="mini-chart-card">
+            <p class="small-label">SOP drift</p>
+            <canvas id="sop-canvas" width="280" height="120"></canvas>
+          </div>
+          <div class="mini-chart-card">
+            <p class="small-label">Optical power</p>
+            <canvas id="power-canvas" width="280" height="120"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel notes-panel">
+        <div class="panel-heading">
+          <div>
+            <p class="section-label">About this screen</p>
+            <h2>How to read it</h2>
+          </div>
+        </div>
+        <ol id="notes-list"></ol>
+      </section>
+    </main>
+  </div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
