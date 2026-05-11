@@ -6,6 +6,8 @@ Trains three models on the same train/test split:
   2. 1D-CNN only (no LSTM) — to show the LSTM actually adds value
   3. CNN-LSTM (our proposed model) — reuses model.py
 
+Data: single-channel OTDR traces (N, T, 1).
+
 Outputs:
   results/baselines_comparison.png   — bar chart of test accuracies
   results/baselines_report.txt       — per-model classification reports
@@ -39,7 +41,7 @@ np.random.seed(SEED)
 
 # ---------------- Random Forest on statistical features -----------------
 def extract_features(X):
-    """X: (N, T, 3) → (N, 3*8) hand-crafted features per channel."""
+    """X: (N, T, 1) → (N, 8) hand-crafted features from OTDR trace."""
     feats = []
     for ch in range(X.shape[-1]):
         c = X[:, :, ch]
@@ -55,7 +57,7 @@ def extract_features(X):
 
 # ---------------- CNN-only model (no LSTM) ------------------------------
 class CNNOnly(nn.Module):
-    def __init__(self, n_channels=3, n_classes=5, f=32):
+    def __init__(self, n_channels=1, n_classes=5, f=32):
         super().__init__()
         self.net = nn.Sequential(
             nn.Conv1d(n_channels, f, 7, padding=3), nn.BatchNorm1d(f), nn.ReLU(), nn.MaxPool1d(2),
@@ -111,7 +113,7 @@ def main():
     y = np.load("data/y.npy")
     classes = list(np.load("data/meta.npz", allow_pickle=True)["classes"])
 
-    mu = X.reshape(-1, 3).mean(0); sd = X.reshape(-1, 3).std(0) + 1e-8
+    mu = X.reshape(-1, 1).mean(0); sd = X.reshape(-1, 1).std(0) + 1e-8
     Xn = ((X - mu) / sd).astype(np.float32)
 
     X_tr, X_te, y_tr, y_te = train_test_split(
@@ -131,7 +133,7 @@ def main():
     print(f"CNN-only (no LSTM) test acc: {cnn_acc:.4f}")
 
     # ---- 3) CNN-LSTM ----
-    lstm_pred = train_torch(lambda: CNNLSTM(3, len(classes)),
+    lstm_pred = train_torch(lambda: CNNLSTM(1, len(classes)),
                             X_tr, y_tr, X_te, y_te, "CNN-LSTM")
     lstm_acc = accuracy_score(y_te, lstm_pred)
     print(f"CNN-LSTM (ours)    test acc: {lstm_acc:.4f}")

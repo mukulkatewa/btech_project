@@ -1,10 +1,10 @@
 """
-CNN + LSTM classifier for multi-modal fiber sensor data.
+CNN + LSTM classifier for OTDR trace data.
 
-Input  : (batch, T, 3)   — time-series with 3 channels (DAS, SOP, POWER)
-CNN    : extracts local temporal patterns per channel
-LSTM   : models long-range temporal dependencies
-Head   : dense → softmax over 5 fault classes
+Input  : (batch, T, 1)   — single-channel OTDR trace
+CNN    : extracts local trace patterns (steps, notches, reflections, slopes)
+LSTM   : models long-range dependencies along the fiber distance axis
+Head   : dense logits over 5 OTDR fault classes
 """
 
 import torch
@@ -12,7 +12,7 @@ import torch.nn as nn
 
 
 class CNNLSTM(nn.Module):
-    def __init__(self, n_channels: int = 3, n_classes: int = 5,
+    def __init__(self, n_channels: int = 1, n_classes: int = 5,
                  cnn_filters: int = 32, lstm_hidden: int = 64,
                  lstm_layers: int = 1, dropout: float = 0.3):
         super().__init__()

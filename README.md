@@ -1,131 +1,111 @@
-# Fiber-as-a-Sensor: OTDR Replacement via DAS + SOP + Power + CNN-LSTM
+# OTDR Fault Detection via CNN-LSTM
 
-BTP project — replaces periodic OTDR testing with **continuous** multi-modal
-sensing (DAS + SOP + optical power) fed into a **CNN-LSTM** classifier that
-detects and classifies fiber events in real time.
+BTP project — simulates OptiSystem-style OTDR traces and uses a **CNN-LSTM**
+classifier to detect and classify fiber faults in real time, predicting the
+measurements an OTDR instrument would normally produce.
 
-## Classes
-| label | event         | dominant signature                                   |
-|-------|---------------|------------------------------------------------------|
-| 0     | normal        | ambient noise only                                   |
-| 1     | intrusion     | DAS high-amplitude vibration bursts                  |
-| 2     | bending       | SOP oscillation / drift + mild power dip             |
-| 3     | attenuation   | slow gradual power decay                             |
-| 4     | splice_loss   | sharp step-down in power + SOP jump                  |
+## Fault classes
+
+| label | event            | dominant OTDR signature                              |
+|-------|------------------|------------------------------------------------------|
+| 0     | normal           | smooth exponential decay, no anomaly                 |
+| 1     | bending_loss     | broad non-reflective notch + residual step           |
+| 2     | attenuation      | steeper-than-normal decay slope from an onset point  |
+| 3     | splice_loss      | sharp step-down at a single distance point           |
+| 4     | reflective_event | narrow spike then step-down (connector / reflection) |
 
 ## Pipeline
+
 ```
-synthetic DAS/SOP/POWER  →  standardize  →  CNN (Conv1d×2)  →  LSTM  →  softmax(5)
+Synthetic OTDR trace (OptiSystem-style)
+  → single-channel backscatter power vs. distance
+  → standardize
+  → CNN (Conv1d × 2, feature extraction)
+  → LSTM (long-range distance dependencies)
+  → softmax(5 classes)
+  → OTDR diagnostics: fault type, location km, loss dB, severity
 ```
 
-## Setup on another computer
+## Setup
 
-Use these steps on any machine where the project is not set up yet (new laptop, lab PC, teammate’s system, etc.). All Python packages go into a virtual environment so nothing conflicts with your global Python.
-
-**Prerequisites**
-
-- **Python** 3.9 or newer (3.10+ recommended). Check: `python3 --version` (on some systems the command is `python --version`).
-- **Git** only if you clone the repo; if you copy a ZIP folder, skip clone and open a terminal inside the `models` directory.
-
-**1. Get the code**
-
-- Clone: `git clone <repository-url>` then `cd btp_project/models` (adjust the path if your parent folder name differs).
-- Or copy/unzip the project and `cd` into the `models` folder that contains `train.py` and `generate_data.py`.
-
-**2. Create and activate a virtual environment**
+**Prerequisites:** Python 3.9+, Git (optional).
 
 ```bash
+# 1. Create and activate a virtual environment
 python3 -m venv venv
-```
+source venv/bin/activate          # Linux / macOS
+# venv\Scripts\activate.bat       # Windows CMD
+# venv\Scripts\Activate.ps1       # Windows PowerShell
 
-Activate it:
-
-- **Linux / macOS:** `source venv/bin/activate`
-- **Windows (Command Prompt):** `venv\Scripts\activate.bat`
-- **Windows (PowerShell):** `venv\Scripts\Activate.ps1`  
-  If PowerShell blocks scripts, run once as Administrator: `Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser`
-
-Your shell prompt should show `(venv)` when it is active. Deactivate later with `deactivate`.
-odec
-**3. Install Python dependencies**
-
-```bash
+# 2. Install dependencies
 pip install --upgrade pip
 pip install torch numpy matplotlib seaborn scikit-learn
 ```
 
-If installing `torch` fails or you want the official CPU/GPU wheel for your OS, use the selector at [https://pytorch.org/get-started/locally/](https://pytorch.org/get-started/locally/), then install the rest: `pip install numpy matplotlib seaborn scikit-learn`. Training uses **CUDA automatically** when PyTorch is built with GPU support and drivers are installed; otherwise it runs on **CPU** (slower but sufficient for this small synthetic project).
-
-**4. Generate data and train (full program)**
-
-From the `models` directory, with the virtual environment **activated**:
+## Quick start
 
 ```bash
-python generate_data.py    # creates data/ (X.npy, y.npy, meta.npz)
-python train.py            # trains CNN-LSTM, writes figures + results/cnn_lstm.pt
+python generate_data.py    # creates data/X.npy  (3000 × 256 × 1), y.npy, meta.npz
+python train.py            # trains CNN-LSTM → results/cnn_lstm.pt + figures
+python live_demo.py        # real-time demo with live plots (default 30 windows)
 ```
 
-**5. Optional scripts** (require `data/` and `results/cnn_lstm.pt` from step 4)
+## Scripts
 
-```bash
-python predict.py          # classify samples; optional: python predict.py --file your.npy
-python live_demo.py        # streaming-style demo (default ~30 windows)
-python baselines.py        # RF / 1D-CNN / CNN-LSTM comparison for the paper
+| script              | description                                                 |
+|---------------------|-------------------------------------------------------------|
+| `generate_data.py`  | generates synthetic OTDR traces for 5 fault classes         |
+| `model.py`          | CNN-LSTM architecture (single-channel input)                |
+| `train.py`          | training loop, evaluation, saves figures + weights          |
+| `predict.py`        | classify one trace per class; optionally load a .npy file   |
+| `live_demo.py`      | **real-time streaming demo with live matplotlib plots**      |
+| `baselines.py`      | RF / CNN-only / CNN-LSTM comparison for the paper           |
+| `otdr_analysis.py`  | interprets model output into OTDR-style measurements        |
+
+## live_demo.py — real-time output
+
+Each window the demo:
+- generates a fresh OTDR trace from the simulator
+- feeds it to the CNN-LSTM
+- plots four panels **live** in a dark-themed matplotlib window:
+  1. **OTDR trace** — raw + smoothed, fault location marked with dashed line
+  2. **Class probability bars** — confidence across all 5 fault types
+  3. **Event history** — scatter plot of all predictions so far
+  4. **OTDR diagnostics** — fault type, location (km), loss (dB), severity, action
+
+Console output per window:
+```
+ WIN  TRUE CLASS          PREDICTED           CONF   OTDR MEASUREMENT
+  1   normal              normal              96.2%  end-to-end loss: 1.34 dB  ✓
+  2   splice_loss         splice_loss         91.8%  estimated insertion loss: 0.73 dB  ✓
+       location: 7.241 km  severity: medium  →  REROUTE traffic — splice / connector fault
 ```
 
-The `data/` folder and `results/*.pt` weights are reproducible from the commands above; they are typically not committed to git, so a fresh clone must run steps 4 (and 5 if needed).
-
-## Run (quick reference, after setup)
-
+Options:
 ```bash
-source venv/bin/activate        # Linux/macOS — see “Setup on another computer” for Windows
-python generate_data.py         # writes data/X.npy, data/y.npy  (3000 × 256 × 3)
-python train.py                 # trains, writes results/*
+python live_demo.py --n 50 --sleep 0.8   # 50 windows, 0.8 s each
+python live_demo.py --n 20 --sleep 2.0   # slower, easier to inspect plots
 ```
 
 ## Outputs (`results/`)
-- `sample_signals.png`         — one example per class, 3 channels
-- `training_curves.png`        — loss + accuracy per epoch
-- `confusion_matrix.png`       — test-set confusion matrix
-- `classification_report.txt`  — per-class precision/recall/F1
-- `metrics.json`               — summary numbers
-- `cnn_lstm.pt`                — trained weights
 
-## Files
-- `generate_data.py` — synthetic multi-modal fiber dataset (physics-inspired)
-- `model.py`         — CNN-LSTM architecture (PyTorch)
-- `train.py`         — training loop, evaluation, figures
-- `build_frontend_data.py` — exports representative traces and fault diagnostics for the frontend
-- `frontend/`        — simple static OTDR-style dashboard
+| file                       | description                              |
+|----------------------------|------------------------------------------|
+| `sample_signals.png`       | one example trace per class              |
+| `training_curves.png`      | loss + accuracy per epoch                |
+| `confusion_matrix.png`     | test-set confusion matrix                |
+| `classification_report.txt`| per-class precision / recall / F1        |
+| `metrics.json`             | summary numbers                          |
+| `cnn_lstm.pt`              | trained model weights                    |
 
-## Frontend dashboard
+## OTDR measurements predicted by the model
 
-The project also includes a simple frontend that shows:
-
-- an OTDR-style optical power trace
-- the likely fault location on the fiber
-- a plain-language explanation of the fault
-- quick DAS / SOP / Power summaries
-
-Generate the dashboard data:
-
-```bash
-venv/bin/python build_frontend_data.py
-```
-
-Open the frontend:
-
-```bash
-python3 -m http.server 8000
-```
-
-Then open `http://localhost:8000/frontend/` in a browser.
-
-## Mapping to OTDR functionality
-| OTDR feature        | Replacement in this system                      |
-|---------------------|-------------------------------------------------|
-| distance            | DAS time-of-arrival mapping                     |
-| attenuation         | continuous power monitoring channel             |
-| splice / connector  | ML pattern on power-step + SOP jump             |
-| reflection          | signal variation picked up by CNN features      |
-| fiber health        | continuous classifier output (not snapshot)     |
+| OTDR metric            | How the model computes it                           |
+|------------------------|-----------------------------------------------------|
+| Fault location (km)    | peak of step / notch / spike along distance axis    |
+| Insertion loss (dB)    | step magnitude at splice point                      |
+| Bend depth (dB)        | deviation from smoothed baseline at notch           |
+| Reflection peak (dB)   | spike height above smoothed trace                   |
+| End-to-end loss (dB)   | first-sample minus last-sample power                |
+| Attenuation onset (km) | location of maximum slope increase                  |
+| Severity               | thresholded on primary metric (low / medium / high) |

@@ -1,11 +1,11 @@
 """
-Train + evaluate the CNN-LSTM fault classifier on the synthetic
-DAS / SOP / POWER dataset, and export figures for the research paper.
+Train + evaluate the CNN-LSTM fault classifier on the synthetic OTDR dataset,
+and export figures for the project report.
 
 Outputs (results/):
   training_curves.png     — loss + accuracy per epoch
   confusion_matrix.png    — test-set confusion matrix
-  sample_signals.png      — one example per class across 3 channels
+    sample_signals.png      — one example per class
   classification_report.txt
   metrics.json
 """
@@ -38,11 +38,11 @@ np.random.seed(SEED)
 
 
 def load():
-    X = np.load("data/X.npy")           # (N, T, 3)
+    X = np.load("data/X.npy")           # (N, T, 1)
     y = np.load("data/y.npy")
     classes = list(np.load("data/meta.npz", allow_pickle=True)["classes"])
 
-    # per-channel standardization (fit on full set is fine for a synthetic demo)
+    # per-channel standardization (single OTDR channel)
     mu = X.reshape(-1, X.shape[-1]).mean(axis=0)
     sd = X.reshape(-1, X.shape[-1]).std(axis=0) + 1e-8
     X = (X - mu) / sd
@@ -50,20 +50,20 @@ def load():
 
 
 def plot_samples(X, y, classes, out):
-    fig, axes = plt.subplots(len(classes), 3, figsize=(12, 10), sharex=True)
-    chan_names = ["DAS (vibration)", "SOP (polarization)", "POWER (optical)"]
+    fig, axes = plt.subplots(len(classes), 1, figsize=(11, 10), sharex=True)
+    if len(classes) == 1:
+        axes = [axes]
     for ci, cname in enumerate(classes):
         idx = np.where(y == ci)[0][0]
-        sig = X[idx]
-        for k in range(3):
-            ax = axes[ci, k]
-            ax.plot(sig[:, k], lw=0.8)
-            if ci == 0:
-                ax.set_title(chan_names[k])
-            if k == 0:
-                ax.set_ylabel(cname, fontsize=10)
-            ax.grid(alpha=0.3)
-    fig.suptitle("Synthetic sensor signals per fault class", fontsize=13)
+        sig = X[idx][:, 0]
+        ax = axes[ci]
+        ax.plot(sig, lw=1.0)
+        if ci == 0:
+            ax.set_title("OTDR trace (normalized)")
+        ax.set_ylabel(cname, fontsize=10)
+        ax.grid(alpha=0.3)
+    axes[-1].set_xlabel("trace point")
+    fig.suptitle("Synthetic OTDR traces per fault class", fontsize=13)
     fig.tight_layout()
     fig.savefig(out, dpi=140)
     plt.close(fig)
@@ -106,7 +106,7 @@ def main():
     val_dl = dl(X_val, y_val, False)
     te_dl = dl(X_te, y_te, False)
 
-    model = CNNLSTM(n_channels=3, n_classes=len(classes)).to(DEVICE)
+    model = CNNLSTM(n_channels=1, n_classes=len(classes)).to(DEVICE)
     criterion = nn.CrossEntropyLoss()
     optim = torch.optim.Adam(model.parameters(), lr=LR)
 

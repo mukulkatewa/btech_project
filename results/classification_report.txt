@@ -1,13 +1,13 @@
-Test accuracy: 0.9917
+Test accuracy: 0.9667
 
-              precision    recall  f1-score   support
+                  precision    recall  f1-score   support
 
-      normal      1.000     0.975     0.987       120
-   intrusion      1.000     1.000     1.000       120
-     bending      0.976     1.000     0.988       120
- attenuation      0.984     1.000     0.992       120
- splice_loss      1.000     0.983     0.992       120
+          normal      0.857     1.000     0.923       120
+    bending_loss      1.000     0.992     0.996       120
+     attenuation      1.000     0.842     0.914       120
+     splice_loss      1.000     1.000     1.000       120
+reflective_event      1.000     1.000     1.000       120
 
-    accuracy                          0.992       600
-   macro avg      0.992     0.992     0.992       600
-weighted avg      0.992     0.992     0.992       600
+        accuracy                          0.967       600
+       macro avg      0.971     0.967     0.967       600
+    weighted avg      0.971     0.967     0.967       600

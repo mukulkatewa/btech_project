@@ -1,170 +1,137 @@
 """
-Synthetic dataset generator for Fiber-as-a-Sensor system.
+Synthetic OTDR dataset generator.
 
-Simulates three sensing modalities co-located along an optical fiber:
-  - DAS   : Distributed Acoustic Sensing (vibrations, intrusions, digging, tapping)
-  - SOP   : State of Polarization (bending / stress)
-  - POWER : Received optical power (attenuation / splice / connector loss)
+This version removes DAS / SOP / Power fusion and simulates a single OTDR trace
+per sample. The traces are "OptiSystem-style" dummy data: optical power versus
+distance with event signatures that resemble what OTDR would show.
 
-Each sample is a short time-series window (T time-steps, 3 channels).
+Each sample is a short trace window with shape (T, 1):
+  - T points along the fiber
+  - 1 channel containing relative backscatter power in dB
 
 Labels:
-  0 = normal       (baseline fiber, ambient noise only)
-  1 = intrusion    (large DAS vibration spikes)
-  2 = bending      (SOP oscillation / drift, mild power dip)
-  3 = attenuation  (slow gradual power drop)
-  4 = splice_loss  (sharp step-down in power, mild SOP jump)
-
-Outputs:
-  data/X.npy  shape (N, T, 3)
-  data/y.npy  shape (N,)
-  data/meta.npz : fs, class_names
+  0 = normal
+  1 = bending_loss
+  2 = attenuation
+  3 = splice_loss
+  4 = reflective_event
 """
 
 import os
+
 import numpy as np
 
 RNG = np.random.default_rng(42)
 
-FS = 1000                  # samples / sec (per channel, synthetic)
-T = 256                    # window length
-N_PER_CLASS = 600          # samples per class
-CLASSES = ["normal", "intrusion", "bending", "attenuation", "splice_loss"]
+T = 256
+FIBER_LENGTH_KM = 12.8
+N_PER_CLASS = 600
+CLASSES = [
+    "normal",
+    "bending_loss",
+    "attenuation",
+    "splice_loss",
+    "reflective_event",
+]
 
 
-def _ambient_das(t):
-    """Acoustic background + 50 Hz hum + broadband noise + occasional ambient vibration."""
-    hum = 0.08 * np.sin(2 * np.pi * 50 * t + RNG.uniform(0, 2 * np.pi))
-    noise = RNG.normal(0, 0.12, size=t.shape)
-    slow = 0.08 * np.sin(2 * np.pi * RNG.uniform(1, 4) * t + RNG.uniform(0, 2 * np.pi))
-    # small ambient vibration bursts (traffic, wind) — overlaps with intrusion tails
-    amb = np.zeros_like(t)
-    for _ in range(RNG.integers(0, 2)):
-        c = RNG.integers(10, T - 10)
-        w = RNG.integers(8, 20)
-        idx = np.arange(T)
-        amb += RNG.uniform(0.15, 0.35) * np.exp(-((idx - c) ** 2) / (2 * w ** 2)) \
-               * np.sin(2 * np.pi * RNG.uniform(40, 90) * t)
-    return hum + noise + slow + amb
+def distance_axis() -> np.ndarray:
+    return np.linspace(0.0, FIBER_LENGTH_KM, T, dtype=np.float32)
 
 
-def _ambient_sop(t):
-    """SOP drifts slowly; bounded random walk + noise + small sinusoidal jitter."""
-    rw = np.cumsum(RNG.normal(0, 0.025, size=t.shape))
-    rw -= rw.mean()
-    rw = np.tanh(rw)
-    jitter = 0.08 * np.sin(2 * np.pi * RNG.uniform(0.5, 3) * t + RNG.uniform(0, 2 * np.pi))
-    return 0.35 * rw + jitter + RNG.normal(0, 0.03, size=t.shape)
+def _baseline_trace(distance_km: np.ndarray) -> np.ndarray:
+    """Mildly decaying OTDR baseline with small ripple and measurement noise."""
+    launch_offset = RNG.uniform(-0.08, 0.08)
+    slope_db_per_km = RNG.uniform(0.18, 0.28)
+    ripple = 0.05 * np.sin(
+        2 * np.pi * RNG.uniform(0.08, 0.22) * distance_km + RNG.uniform(0, 2 * np.pi)
+    )
+    noise = RNG.normal(0.0, 0.025, size=distance_km.shape)
+    return launch_offset - slope_db_per_km * distance_km + ripple + noise
 
 
-def _ambient_power(t):
-    """Power ~1.0 with laser/RIN noise + slow drift."""
-    drift = 0.01 * np.sin(2 * np.pi * RNG.uniform(0.5, 2) * t + RNG.uniform(0, 2 * np.pi))
-    return 1.0 + drift + RNG.normal(0, 0.015, size=t.shape)
+def make_normal() -> np.ndarray:
+    trace = _baseline_trace(distance_axis())
+    return trace[:, None]
 
 
-def make_normal():
-    t = np.arange(T) / FS
-    return np.stack([_ambient_das(t), _ambient_sop(t), _ambient_power(t)], axis=-1)
+def make_bending_loss() -> np.ndarray:
+    distance_km = distance_axis()
+    trace = _baseline_trace(distance_km)
+    center = RNG.integers(T // 5, 4 * T // 5)
+    width = RNG.integers(5, 14)
+    notch_depth = RNG.uniform(0.35, 0.85)
+    residual_loss = RNG.uniform(0.08, 0.28)
+    idx = np.arange(T)
+    trace -= notch_depth * np.exp(-((idx - center) ** 2) / (2 * width ** 2))
+    trace[center:] -= residual_loss
+    return trace[:, None]
 
 
-def make_intrusion():
-    """Burst of high-amplitude vibration in DAS."""
-    t = np.arange(T) / FS
-    das = _ambient_das(t)
-    sop = _ambient_sop(t)
-    pwr = _ambient_power(t)
-
-    # 1-3 vibration bursts — amplitudes overlap with ambient tail
-    n_bursts = RNG.integers(1, 4)
-    for _ in range(n_bursts):
-        center = RNG.integers(20, T - 20)
-        width = RNG.integers(10, 30)
-        amp = RNG.uniform(0.45, 1.4)
-        freq = RNG.uniform(60, 200)
-        idx = np.arange(T)
-        env = np.exp(-((idx - center) ** 2) / (2 * width ** 2))
-        das += amp * env * np.sin(2 * np.pi * freq * t)
-
-    # intrusion can cause tiny transient pressure on fiber → slight SOP wobble
-    sop += 0.03 * RNG.normal(0, 1, size=T)
-    return np.stack([das, sop, pwr], axis=-1)
+def make_attenuation() -> np.ndarray:
+    distance_km = distance_axis()
+    trace = _baseline_trace(distance_km)
+    start = RNG.integers(T // 6, T // 2)
+    extra_drop = RNG.uniform(0.7, 1.8)
+    ramp = np.zeros(T, dtype=np.float32)
+    ramp[start:] = np.linspace(0.0, extra_drop, T - start)
+    trace -= ramp
+    return trace[:, None]
 
 
-def make_bending():
-    """Persistent SOP oscillation + small power dip."""
-    t = np.arange(T) / FS
-    das = _ambient_das(t)
-    sop = _ambient_sop(t)
-    pwr = _ambient_power(t)
-
-    freq = RNG.uniform(2, 10)
-    amp = RNG.uniform(0.18, 0.55)
-    phase = RNG.uniform(0, 2 * np.pi)
-    sop += amp * np.sin(2 * np.pi * freq * t + phase)
-
-    dip = RNG.uniform(0.01, 0.04)
-    pwr -= dip * (0.5 + 0.5 * np.sin(2 * np.pi * freq * t + phase))
-    return np.stack([das, sop, pwr], axis=-1)
+def make_splice_loss() -> np.ndarray:
+    distance_km = distance_axis()
+    trace = _baseline_trace(distance_km)
+    step_at = RNG.integers(T // 5, 4 * T // 5)
+    drop = RNG.uniform(0.4, 1.2)
+    trace[step_at:] -= drop
+    return trace[:, None]
 
 
-def make_attenuation():
-    """Gradual monotonic power decay over the window."""
-    t = np.arange(T) / FS
-    das = _ambient_das(t)
-    sop = _ambient_sop(t)
-    pwr = _ambient_power(t)
-
-    total_drop = RNG.uniform(0.04, 0.15)
-    start = RNG.integers(0, T // 2)
-    ramp2 = np.zeros(T)
-    ramp2[start:] = np.linspace(0, total_drop, T - start)
-    pwr -= ramp2
-    return np.stack([das, sop, pwr], axis=-1)
-
-
-def make_splice_loss():
-    """Sharp step-down in power, small SOP jump, no DAS change."""
-    t = np.arange(T) / FS
-    das = _ambient_das(t)
-    sop = _ambient_sop(t)
-    pwr = _ambient_power(t)
-
-    step_at = RNG.integers(T // 4, 3 * T // 4)
-    drop = RNG.uniform(0.03, 0.10)
-    pwr[step_at:] -= drop
-
-    sop_jump = RNG.uniform(-0.10, 0.10)
-    sop[step_at:] += sop_jump
-    return np.stack([das, sop, pwr], axis=-1)
+def make_reflective_event() -> np.ndarray:
+    distance_km = distance_axis()
+    trace = _baseline_trace(distance_km)
+    event_idx = RNG.integers(T // 5, 4 * T // 5)
+    reflection_peak = RNG.uniform(0.55, 1.35)
+    post_event_loss = RNG.uniform(0.15, 0.65)
+    idx = np.arange(T)
+    trace += reflection_peak * np.exp(-((idx - event_idx) ** 2) / (2 * 1.5 ** 2))
+    trace[event_idx + 1:] -= post_event_loss
+    return trace[:, None]
 
 
 GENERATORS = {
     0: make_normal,
-    1: make_intrusion,
-    2: make_bending,
-    3: make_attenuation,
-    4: make_splice_loss,
+    1: make_bending_loss,
+    2: make_attenuation,
+    3: make_splice_loss,
+    4: make_reflective_event,
 }
 
 
-def main():
+def main() -> None:
     os.makedirs("data", exist_ok=True)
     X, y = [], []
     for label, fn in GENERATORS.items():
         for _ in range(N_PER_CLASS):
             X.append(fn())
             y.append(label)
-    X = np.stack(X).astype(np.float32)   # (N, T, 3)
+
+    X = np.stack(X).astype(np.float32)
     y = np.asarray(y, dtype=np.int64)
 
-    # shuffle
     idx = RNG.permutation(len(X))
     X, y = X[idx], y[idx]
 
     np.save("data/X.npy", X)
     np.save("data/y.npy", y)
-    np.savez("data/meta.npz", fs=FS, T=T, classes=np.array(CLASSES))
+    np.savez(
+        "data/meta.npz",
+        trace_points=T,
+        fiber_length_km=FIBER_LENGTH_KM,
+        classes=np.array(CLASSES),
+        distance_km=distance_axis(),
+    )
 
     print(f"Generated X: {X.shape}, y: {y.shape}")
     for c, name in enumerate(CLASSES):
